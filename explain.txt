@@ -1,0 +1,194 @@
+----------------------------------------------------------------------
+PART 1: WHAT pdf_reader.py DOES (Reading and Searching Your PDF)
+----------------------------------------------------------------------
+
+1. Checks if the file is a real PDF
+   - When you upload a file, it first checks that the file is actually a PDF and is not locked with a password.
+   - If the file is broken or password-locked, it stops and shows a friendly message asking for an unlocked PDF.
+
+2. Reads every page (including scanned / photo PDFs and contact links)
+   - First, it tries to copy the text directly from each page.
+   - Sometimes PDFs (especially resumes or CVs) place tiny icon symbols right next to a phone number or email address, or hide the number inside a clickable phone or email link. AskFolio removes those hidden icon symbols and also reads any clickable phone and email links on the page so contact details do not get lost.
+   - Sometimes a PDF is made from photos or scans (or only has a small watermark like "Scanned by CamScanner"), so normal copying finds little or no text.
+   - When that happens, it automatically turns that page into a clear picture and uses Tesseract (a reading tool installed on your computer) to read the words out of the picture.
+   - If reading the picture gives more words than normal copying, it keeps the words read from the picture.
+
+3. Splits long pages into small, overlapping pieces
+   - A whole PDF can be very long, so it breaks each page into small pieces of about 200 words each.
+   - Each new piece repeats the last 40 words of the piece before it. That way, if an answer starts at the end of one piece and finishes at the start of the next, it does not get cut in half.
+   - It remembers which page number (Page 1, Page 2, etc.) each piece came from.
+
+4. Prepares the PDF for fast searching
+   - Once all the pieces are ready, it builds a quick word index so it can later see which pieces match your question best.
+
+5. Finds the best parts when you ask a question
+   - First, it cleans up your question by ignoring filler words like "what", "is", "the", "tell", "explain".
+   - It also checks related word endings found in your PDF. For example, if you ask about a "project", it automatically looks for "projects" too.
+   - It scores every piece of the PDF and picks the top 12 best-matching pieces.
+   - Then it adds extra pieces from the rest of the PDF (up to 24 pieces total) so Gemini can still see later pages—like a Projects section on Page 2—even if a word only matched on Page 1.
+
+
+----------------------------------------------------------------------
+PART 2: WHAT gemini_chat.py DOES (Answering Your Questions)
+----------------------------------------------------------------------
+
+1. Decides how to answer
+   - When you have a Gemini key in your .env file, it sends your question and the selected PDF pieces to Gemini.
+   - If you do NOT have a Gemini key, it falls back to simple word search on your PDF and shows you matching pieces straight from the file without using Gemini.
+
+2. Tells Gemini the rules before answering
+   Before Gemini replies, gemini_chat.py gives it clear instructions:
+   - Rule 1 (Answer from the PDF): If the PDF clearly has the answer (including contact details in a CV like mobile numbers, emails, or links), answer using only what is written in the PDF and copy the exact lines as proof. If the PDF is a resume and you ask "what did he do?", Gemini understands "he" means the person in the resume.
+   - Rule 2 (Answer from Gemini): If the PDF does NOT have the answer—even if a word from your question is mentioned in the PDF (like "Python" in a resume or a short form like "MAKAUT")—use Gemini's own knowledge to answer you.
+   - Rule 3 (Do not guess private facts): Only say "not enough information in the PDF" if the question asks for a private fact that nobody outside the file could know (for example, a person's private exam date or unlisted phone number) and it is missing from the PDF.
+
+3. Picks a working Gemini model automatically
+   - It checks which Gemini model you chose in your .env file.
+   - If you accidentally put an old retired model name (like gemini-1.5), it automatically switches to a newer working model.
+   - If one Gemini model is busy or takes too long to reply, it automatically tries backup Gemini models one by one until it gets an answer.
+   - If your key is wrong, missing, or out of limit, it turns the error into a clear message telling you what to check.
+
+4. Double-checks PDF answers so nothing is made up
+   - Whenever Gemini says "the answer is from your PDF", the code checks every quote Gemini gave:
+     * Does that page number actually exist in the PDF?
+     * Are those words really written on that page? (It checks exact wording, clean word-for-word matching so bullet dots don't break it, and also compares the digits of phone numbers directly so spaces or dashes don't block a real mobile number.)
+   - For answers that claim to come from your PDF, it also asks Gemini a quick second check: "Do the PDF pages really prove this answer?" If not, it refuses to guess.
+   - For general answers from Gemini's own knowledge (when the answer wasn't in the PDF), it skips that extra PDF proof check so your general answers are never blocked by mistake.
+
+5. Sends the final answer to your screen
+   - You see one of three labels:
+     * "From your PDF" (with the real quotes and page numbers shown below)
+     * "General Gemini answer" (answered by Gemini when not found in the PDF)
+     * "Insufficient PDF evidence" (only when a private fact is missing from the PDF)
+
+
+----------------------------------------------------------------------
+IN SHORT
+----------------------------------------------------------------------
+1. You upload a PDF --> pdf_reader.py reads every page (using picture reading if it is a scan) and breaks it into smart searchable pieces.
+2. You ask a question --> pdf_reader.py grabs the best matching pieces + nearby pages.
+3. gemini_chat.py gives those pieces and your question to Gemini:
+   - If the answer is in the PDF --> it answers from the PDF and proves it with real quotes.
+   - If the answer is NOT in the PDF --> Gemini answers from its own knowledge.
+
+
+
+----------------------------------------------------------------------
+PART 3: ALL LIBRARIES USED IN THIS PROJECT (IN SIMPLE WORDS)
+----------------------------------------------------------------------
+
+1. Flask
+   - What it does: Runs the local website on your computer (at 127.0.0.1:8800).
+   - How this project uses it: Shows the web page, receives the PDF you upload, receives the questions you type, and sends the answers back to your browser.
+
+2. PyMuPDF (imported as "pymupdf")
+   - What it does: Reads and works with PDF files.
+   - How this project uses it: Checks if an uploaded file is a real PDF and not password-locked, copies text from normal PDFs, checks if a page has images, and turns scanned pages into clear pictures so they can be read.
+
+3. pytesseract
+   - What it does: Connects Python to the Tesseract reading program on your computer.
+   - How this project uses it: Sends the picture of a scanned PDF page to Tesseract and brings back all the words written in that picture.
+
+4. Pillow (imported as "PIL")
+   - What it does: Handles and prepares images in Python.
+   - How this project uses it: Converts the raw picture of a PDF page into a standard image format that pytesseract can read.
+
+5. scikit-learn (imported as "sklearn")
+   - What it does: Helps compare and match text quickly.
+   - How this project uses it: Scores which 200-word pieces of your PDF match your question best, and provides a ready-made list of common English filler words (like "the", "is", "what") to ignore when searching.
+
+6. SciPy (installed automatically with scikit-learn, imported as "scipy")
+   - What it does: Stores large tables of word scores efficiently without using much memory.
+   - How this project uses it: Holds the PDF word-score table in memory so searching stays fast even on large PDFs.
+
+7. google-genai (imported as "google.genai")
+   - What it does: Google's official helper for talking to Gemini AI.
+   - How this project uses it: Uses your GEMINI_API_KEY to send your question (and PDF pieces) to Gemini and receive Gemini's answer.
+
+8. Pydantic (imported as "pydantic")
+   - What it does: Checks that data has the exact shape we expect.
+   - How this project uses it: Makes sure Gemini's reply clearly contains the answer, where the answer came from, and any page quotes—so messy or broken replies are caught safely.
+
+9. httpx
+   - What it does: Sends and receives web messages over the internet.
+   - How this project uses it: Used behind the scenes by google-genai to talk to Gemini's servers, and helps catch internet connection or timeout problems cleanly (also used in tests to pretend-reply offline).
+
+10. python-dotenv (imported as "dotenv")
+    - What it does: Reads settings from your .env file.
+    - How this project uses it: Loads your GEMINI_API_KEY and GEMINI_MODEL from .env when the app starts, keeping your secret key separate from the code.
+
+
+B. BUILT-IN PYTHON TOOLS (already inside Python, no extra install needed)
+-------------------------------------------------------------------------
+
+- os & pathlib: Read settings, find folders, and check where Tesseract or .env is saved on your computer.
+- re: Splits sentences cleanly into words and finds matching words.
+- json: Packs questions and answers into clean text packets when talking between your browser, Flask, and Gemini.
+- shutil: Searches your computer's system folders to find tesseract.exe automatically.
+- collections, dataclasses, typing: Keeps uploaded PDFs (up to 8 recent PDFs), pages, and text pieces neatly organized in memory.
+- threading: Uses locks so two requests at the same time never clash while reading a PDF or updating the saved PDF list.
+- uuid: Creates a unique random ID for each PDF you upload so two PDFs never get mixed up.
+- unittest (used in the tests folder): Runs automatic self-checks to make sure uploads, search, OCR, Gemini fallback, and the web page all work properly.
+
+
+
+----------------------------------------------------------------------
+PART 4: THE FULL PROJECT AT A GLANCE (Every Folder and File)
+----------------------------------------------------------------------
+
+AskFolio is a simple website running on your own computer where you can upload any PDF (even a scanned/photo PDF) and ask questions about it.
+
+1. The Screen You See (templates/ and static/)
+   - templates/index.html: Holds the layout of the web page (the PDF upload box on the left, and the AskFolio chat box on the right).
+   - static/style.css: Controls the colors, fonts, rounded chat bubbles, quote cards, and phone/computer layout.
+   - static/chat.js: Runs inside your browser. When you upload a PDF or click "Ask", it sends the request to the server, waits for the reply, cancels old answers if you switch to a new PDF, keeps your typed text if an error happens, and shows the answer with its page quotes.
+
+2. The Local Server and Setup Files (app.py, .env, .gitignore, .vercelignore, explain.txt)
+   - app.py: Starts the local website (at http://127.0.0.1:8800). It remembers up to 8 recent PDFs in memory while the app is running and passes uploads to pdf_reader.py and questions to gemini_chat.py.
+   - .env: Holds your private GEMINI_API_KEY and chosen Gemini model name so your secret key is kept separate from the code.
+   - .gitignore: Tells Git which private or temporary files (like .env, your Python environment folder, and cache files) should never be uploaded or saved to a code repository.
+   - .vercelignore: Tells Vercel which local files (like tests, guides, secret keys, and Python cache folders) do not need to be packed when putting the app online.
+   - explain.txt and README.md: Guides explaining how the project works and how to set it up and run tests.
+
+3. Reading & Answering (pdf_reader.py and gemini_chat.py)
+   - pdf_reader.py: Checks the PDF, reads text (removing hidden icon symbols, reading clickable phone/email links, and turning scanned pages into pictures for Tesseract if needed), cuts pages into 200-word overlapping pieces, and finds matching pieces for any question.
+   - gemini_chat.py: Sends the best PDF pieces + your question to Gemini, checks that any quoted lines or phone numbers really exist on those pages, and switches automatically to Gemini's own knowledge if the PDF does not have the answer.
+
+4. Self-Checks (tests/)
+   - tests/test_app.py, tests/test_browser.py, and tests/browser_switch.js: Automatic tests (20 checks in total) that check uploads, OCR, CV contact reading, Gemini fallback, quote checking, and real browser screens so we know nothing is broken after making changes.
+
+
+----------------------------------------------------------------------
+PART 5: WHAT IS RAG AND HOW IT WORKS IN THIS PROJECT
+----------------------------------------------------------------------
+
+What is RAG?
+------------
+RAG stands for "Retrieval-Augmented Generation".
+In simple words, it works just like an open-book exam:
+- Normally, an AI like Gemini only knows general facts from before—it does not know what is written inside your personal PDF (such as your resume, study notes, or office document).
+- Instead of guessing, RAG first looks inside your book (Retrieval), hands the matching pages to the AI along with your question (Augmented), and asks the AI to write an answer using those pages (Generation).
+
+How AskFolio Uses RAG (Step by Step)
+------------------------------------
+1. Preparing the book (when you upload a PDF):
+   - Every page is read (cleaning away hidden icon symbols, reading clickable contact links, and using Tesseract picture-reading for scanned PDFs).
+   - Each page is split into small 200-word pieces that overlap by 40 words so sentences never get cut in half.
+   - A quick word index is built in memory so the app can score which pieces match your question.
+
+2. Finding the right pages (Retrieval):
+   - When you ask a question, common filler words (like "what", "is", "the") are removed and related word endings (like "project" and "projects") are included.
+   - The app picks the top 12 best-matching pieces, plus extra nearby pieces (up to 24 pieces total) so later pages are never hidden.
+
+3. Answering your question (Augmented Generation):
+   - The app gives Gemini your question together with those picked PDF pieces and strict rules:
+     * If the PDF answers your question --> Gemini answers using only those pieces and labels it "From your PDF".
+     * If the PDF does NOT answer your question (even if a single word like "Python" appears in the PDF) --> Gemini answers from its own general knowledge and labels it "General Gemini answer".
+     * If it asks for a missing private fact (like an unlisted phone number or personal exam date) --> it honestly says there is not enough evidence in the PDF instead of guessing.
+
+4. Proof-checking the answer:
+   - Any quote or phone number Gemini shows under a PDF answer is verified against the actual PDF page so fake quotes or wrong page numbers are never shown.
+   - For PDF answers, a second quick check confirms the PDF pieces really support the answer.
+
+How this differs from big cloud RAG systems:
+- AskFolio uses fast, lightweight word-matching (stored in computer memory, up to 8 recent PDFs) instead of a heavy separate database. That means zero extra database setup, fast startup, and your uploaded PDFs automatically clear when the app closes.

@@ -1,0 +1,23 @@
+# Environment secrets and virtual environments
+.env
+.env.*
+.venv/
+venv/
+
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Vercel local CLI state
+.vercel/
+.vercelignore
+.vercelignore.*
+# Editor, OS, and log files
+.vscode/
+.idea/
+*.log
+.DS_Store
+Thumbs.db
