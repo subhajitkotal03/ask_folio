@@ -262,6 +262,20 @@ class AppTests(unittest.TestCase):
         self.assertEqual(response.json["answer"], "Gravity pulls masses together.")
         self.assertEqual([r["model"] for r in self.requests], ["gemini-4-hydrogen", "gemini-3.5-flash-lite"])
 
+    def test_404_model_fallback_and_v1beta_http_options(self):
+        self.mock_model(404, {"source": "general", "answer": "• Gravity pulls masses together.", "citations": []})
+        with patch.dict(os.environ, GEMINI_MODEL="gemini-flash-lite-latest"):
+            response = self.ask("What is gravity?")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([r["model"] for r in self.requests], ["gemini-flash-lite-latest", "gemini-4-hydrogen"])
+        with patch.object(gemini_chat.genai, "Client") as mock_client:
+            mock_client.return_value.__enter__.return_value.interactions.create.side_effect = gemini_chat.RequestError("stop", 422)
+            with patch.dict(os.environ, GEMINI_API_KEY="test-key"):
+                with self.assertRaises(gemini_chat.RequestError):
+                    gemini_chat.gemini_answer("Hi", None)
+            http_options = mock_client.call_args.kwargs["http_options"]
+            self.assertEqual(http_options.api_version, "v1beta")
+
     def test_inflection_and_later_page_retrieval(self):
         p1 = "Summary: Hardworking and kind person. " + " ".join(f"skill{i}" for i in range(180))
         p2 = "Projects: Built a Flask PDF Chat Assistant."
@@ -317,6 +331,17 @@ class AppTests(unittest.TestCase):
         self.assertEqual([p.page for p in doc.passages], [2, 2, 2])
         self.assertEqual([len(p.text.split()) for p in doc.passages], [200, 200, 50])
         self.assertEqual(doc.passages[0].text.split()[-40:], doc.passages[1].text.split()[:40])
+
+    def test_bullet_point_instruction_and_multiline_answer(self):
+        self.assertIn("bullet points", gemini_chat.INSTRUCTIONS)
+        self.assertIn("synthesize and combine", gemini_chat.INSTRUCTIONS)
+        self.assertIn("coding, study, advice", gemini_chat.INSTRUCTIONS)
+        bulleted = "• Python is a high-level language.\n• It emphasizes readability."
+        self.mock_model({"source": "general", "answer": bulleted, "citations": []})
+        result = self.ask("What is Python?")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["answer"], bulleted)
+        self.assertIn("bullet points", self.requests[0]["system_instruction"])
 
 
 if __name__ == "__main__":
